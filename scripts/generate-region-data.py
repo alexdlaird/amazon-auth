@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 
-__copyright__ = "Copyright (c) 2024-2025 Alex Laird"
-__license__ = "MIT"
+# SPDX-License-Identifier: MIT
 
 import importlib.util
 import os
@@ -53,12 +52,11 @@ REGION_SITE_FIELDS = [
 
 RegionSite = NamedTuple("RegionSite", [(field, Optional[str]) for field, _ in REGION_SITE_FIELDS])
 
-REGION_DATA_TEMPLATE = '''# AUTO-GENERATED — DO NOT EDIT.
+REGION_DATA_TEMPLATE = '''# SPDX-License-Identifier: MIT
+
+# AUTO-GENERATED — DO NOT EDIT.
 # Refreshed nightly from Amazon's own pages, signed out, via:
 #   scripts/generate-region-data.py
-
-__copyright__ = "Copyright (c) 2024-2025 Alex Laird"
-__license__ = "MIT"
 
 from typing import Dict, NamedTuple, Optional
 
