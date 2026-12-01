@@ -1,9 +1,8 @@
+# SPDX-License-Identifier: MIT
+
 # AUTO-GENERATED — DO NOT EDIT.
 # Refreshed nightly from Amazon's own pages, signed out, via:
 #   scripts/generate-region-data.py
-
-__copyright__ = "Copyright (c) 2024-2025 Alex Laird"
-__license__ = "MIT"
 
 from typing import Dict, NamedTuple, Optional
 
