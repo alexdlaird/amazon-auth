@@ -4,7 +4,13 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/alexdlaird/amazon-auth/compare/1.1.2...HEAD)
+## [Unreleased](https://github.com/alexdlaird/amazon-auth/compare/1.1.3...HEAD)
+
+## [1.1.3](https://github.com/alexdlaird/amazon-auth/compare/1.1.2...1.1.3) - 2026-12-03
+
+### Added
+
+- `AmazonSession`'s `persist_cookies`, to keep cookies only in memory.
 
 ## [1.1.2](https://github.com/alexdlaird/amazon-auth/compare/1.1.1...1.1.2) - 2026-12-01
 

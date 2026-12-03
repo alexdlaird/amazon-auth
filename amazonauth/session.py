@@ -110,7 +110,8 @@ class AmazonSession:
                  config: Optional[AmazonAuthConfig] = None,
                  auth_forms: Optional[List] = None,
                  otp_secret_key: Optional[str] = None,
-                 domain: Optional[str] = None) -> None:
+                 domain: Optional[str] = None,
+                 persist_cookies: bool = True) -> None:
         if not config:
             config = self.CONFIG_CLASS(data={"domain": domain} if domain else None)
         elif domain:
@@ -166,6 +167,10 @@ class AmazonSession:
         #: extend it instead of duplicating it.
         self.auth_forms: List[AuthForm] = auth_forms
 
+        #: If ``False``, the session's cookies are kept only in memory: the cookie jar at ``cookie_jar_path`` is
+        #: never loaded or written, whatever a request's own ``persist_cookies`` says.
+        self.persist_cookies: bool = persist_cookies
+
         #: The shared session to be used across all requests.
         self.session: Session = self._create_session()
         #: If :func:`login` has been executed and successfully logged in the session.
@@ -173,15 +178,16 @@ class AmazonSession:
         self._sign_in_required: bool = False
         self._cookie_jar_mtime: Optional[float] = None
 
-        with cookies_file_lock:
-            make_private_dirs(os.path.dirname(self.config.cookie_jar_path))
+        if self.persist_cookies:
+            with cookies_file_lock:
+                make_private_dirs(os.path.dirname(self.config.cookie_jar_path))
 
-            if os.path.exists(self.config.cookie_jar_path):
-                with open(self.config.cookie_jar_path, "r", encoding="utf-8") as f:
-                    self._cookie_jar_mtime = os.fstat(f.fileno()).st_mtime
-                    self._load_cookie_jar_data(json.loads(f.read()))
-            else:
-                self._load_shared_cookie_jar()
+                if os.path.exists(self.config.cookie_jar_path):
+                    with open(self.config.cookie_jar_path, "r", encoding="utf-8") as f:
+                        self._cookie_jar_mtime = os.fstat(f.fileno()).st_mtime
+                        self._load_cookie_jar_data(json.loads(f.read()))
+                else:
+                    self._load_shared_cookie_jar()
 
     @property
     def cookie_jar_mtime(self) -> Optional[float]:
@@ -233,7 +239,8 @@ class AmazonSession:
         :param url: The URL to execute ``method`` on.
         :param persist_cookies: If ``True``, cookies from the response will be persisted to a file, and if ``False``,
             they won't be. By default, they're persisted when the response changed them, unless another process has
-            saved the file since this session did, so a stale session can't overwrite a newer sign-in.
+            saved the file since this session did, so a stale session can't overwrite a newer sign-in. Never
+            persisted when the session's own :attr:`persist_cookies` is ``False``.
         :param binary: ``True`` if the response is a file, like a PDF, rather than a page. It is not parsed as HTML,
             and ``debug`` mode doesn't write it to a page file.
         :param kwargs: Remaining ``kwargs`` will be passed to :func:`requests.request`.
@@ -364,8 +371,9 @@ class AmazonSession:
                        cookies: List[Dict[str, Any]],
                        verify: bool = True) -> None:
         """
-        Replace this session's cookies with the given ones for the configured site, and persist them. Accepts cookies
-        as Playwright's ``BrowserContext.cookies()`` returns them.
+        Replace this session's cookies with the given ones for the configured site, and persist them unless
+        :attr:`persist_cookies` is ``False``. Accepts cookies as Playwright's ``BrowserContext.cookies()`` returns
+        them.
 
         By default, Amazon is asked whether it accepts the session, as :func:`check_session` does with ``verify``,
         and ``is_authenticated`` is set to ``True`` if it does. If it doesn't, they still replace this session's
@@ -506,6 +514,9 @@ class AmazonSession:
         return domain == self.config.site or domain.endswith(f".{self.config.site}")
 
     def _write_cookie_jar(self) -> None:
+        if not self.persist_cookies:
+            return
+
         write_private_file(self.config.cookie_jar_path, json.dumps(self._cookie_jar_data()))
         self._cookie_jar_mtime = self._read_cookie_jar_mtime()
 
