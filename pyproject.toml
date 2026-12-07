@@ -98,7 +98,7 @@ version = { attr = "amazonauth.__version__" }
 junit_family = "legacy"
 addopts = [
     "-s",
-    "--ignore=venv",
+    "--ignore=.venv",
     "--durations=0",
     "--durations-min=0.5",
     "--junitxml=build/test-results/junit.xml"
@@ -106,7 +106,7 @@ addopts = [
 
 [tool.coverage.run]
 omit = [
-    "venv/**",
+    ".venv/**",
     "scripts/**",
     "*/tests/**"
 ]
@@ -135,7 +135,7 @@ directory = "build/coverage"
 [tool.flake8]
 max-line-length = 119
 statistics = true
-exclude = "scripts/*,docs/*,venv/*,build/*,dist/*,.egg-info/*,.mypy_cache/*,.claude/*"
+exclude = "scripts/*,docs/*,.venv/*,build/*,dist/*,.egg-info/*,.mypy_cache/*,.claude/*"
 
 [tool.mypy]
 disallow_untyped_defs = true

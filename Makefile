@@ -2,7 +2,7 @@
 
 SHELL := /usr/bin/env bash
 PYTHON_BIN ?= python
-PROJECT_VENV ?= venv
+PROJECT_VENV ?= .venv
 INTEGRATION_TEST_RERUN ?= 2
 INTEGRATION_TEST_RERUN_DELAY ?= 300
 INTEGRATION_TEST_FAIL_FAST ?= false
@@ -59,7 +59,7 @@ test-downstream:
 		rm -rf $(DOWNSTREAM_DIR); \
 		git clone --depth 1 $(DOWNSTREAM_REPO) $(DOWNSTREAM_DIR) || exit $$?; \
 		( make -C $(DOWNSTREAM_DIR) venv ) || exit $$?; \
-		source $(DOWNSTREAM_DIR)/venv/bin/activate; \
+		source $(DOWNSTREAM_DIR)/.venv/bin/activate; \
 		python -m pip install . || exit $$?; \
 		python -m pip install "./$(DOWNSTREAM_DIR)[dev]" || exit $$?; \
 		python -m pip install --force-reinstall --no-deps . || exit $$?; \
