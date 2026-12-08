@@ -141,19 +141,16 @@ To be listed in `Available Packages`_, a package must:
 - Say near the top of its README that it's built on ``amazon-auth``, with a link to these docs.
 - Be tested against real pages saved from Amazon (anonymized), not generated ones.
 - Run an integration test against the live site at least weekly, and keep it passing.
-
-Every package built on ``amazon-auth`` handles the user's credentials and shares one session, so a package that gets
-the account challenged or flagged does so for all of them. A package must also:
-
-- Be open source, under an `OSI-approved <https://opensource.org/licenses>`_ license, so its handling of credentials
-  can be audited.
+- Be open source and under an `OSI-approved <https://opensource.org/licenses>`_ license, so anyone can audit it.
 - Require ``amazon-auth`` up to its next major version (e.g. ``amazon-auth>=1.0.0,<2``).
-- Sign in only through ``amazon-auth``'s session (registering its ``login``, ``logout``, and ``check-session``
-  commands for a CLI), and never store credentials anywhere else.
-- Only read from Amazon, and never change anything in the account.
-- Keep its requests modest: no bulk crawling, and any paging or batching documented and bounded.
+
+Additionally, since every package built on ``amazon-auth`` handles the user's credentials and shares one session (so one
+that gets the account challenged or flagged does so for all of them), a package must sign in only through
+``amazon-auth``'s session (registering its ``login``, ``logout``, and ``check-session`` commands for a CLI), and never
+store credentials anywhere else.
 
 Once it does, `request a link <https://github.com/alexdlaird/amazon-auth/issues/new?template=new-package.yml>`_ and
-we'll add it. A listed package stays listed while it's maintained: its integration run keeps passing, and issues about
-it get a response. If its integration run stays broken, or an issue goes unanswered, for more than 30 days, we'll pause
-the listing until it's back on track.
+we'll add it. A listed package stays listed while it's maintained: its integration run keeps passing, it supports each
+new major version of ``amazon-auth``, and issues about it get a response. If any of those lapses for more than 30 days,
+we'll pause the listing until it's back on track. Listing is at our discretion, so we may also decline or remove a
+listing for other reasons, such as a package that puts its users' accounts at risk.

@@ -24,17 +24,13 @@ body:
       required: true
     - label: An integration test runs against the live site at least weekly, and it is passing
       required: true
-    - label: The package is open source, under an OSI-approved license
+    - label: The package is open source and under an OSI-approved license
       required: true
     - label: The package requires `amazon-auth` up to its next major version
       required: true
     - label: The package signs in only through `amazon-auth`'s session and commands, and never stores credentials anywhere else
       required: true
-    - label: The package only reads from Amazon, and never changes anything in the account
-      required: true
-    - label: The package keeps its requests modest, with no bulk crawling
-      required: true
-    - label: I will maintain the package, keeping its integration run passing and responding to issues as Amazon changes the site
+    - label: I will maintain the package, keeping its integration run passing, supporting each new major version of `amazon-auth`, and responding to issues as Amazon changes the site
       required: true
 
 - type: input
