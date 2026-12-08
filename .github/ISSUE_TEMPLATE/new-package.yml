@@ -1,0 +1,89 @@
+name: 📦 New Package
+description: Published a package built on amazon-auth? Request that we link to it from the docs.
+labels: ["documentation"]
+
+body:
+
+- type: markdown
+  attributes:
+    value: |
+      Use this form once your package is published, to request that we link to it from the docs. See [Getting Listed](https://amazon-auth.readthedocs.io/downstream.html#getting-listed) for the requirements.
+
+- type: checkboxes
+  id: ack
+  attributes:
+    label: Acknowledgements
+    options:
+    - label: I have written a descriptive issue title
+      required: true
+    - label: The package is published on PyPI
+      required: true
+    - label: The package's README says near the top that it's built on `amazon-auth`, with a link to `amazon-auth`'s docs
+      required: true
+    - label: The package is tested against real pages saved from Amazon (anonymized), not generated ones
+      required: true
+    - label: An integration test runs against the live site at least weekly, and it is passing
+      required: true
+    - label: The package is open source, under an OSI-approved license
+      required: true
+    - label: The package requires `amazon-auth` up to its next major version
+      required: true
+    - label: The package signs in only through `amazon-auth`'s session and commands, and never stores credentials anywhere else
+      required: true
+    - label: The package only reads from Amazon, and never changes anything in the account
+      required: true
+    - label: The package keeps its requests modest, with no bulk crawling
+      required: true
+    - label: I will maintain the package, keeping its integration run passing and responding to issues as Amazon changes the site
+      required: true
+
+- type: input
+  id: description
+  attributes:
+    label: Description
+    description: The repository's description, which is used as the package's description in the docs.
+    placeholder: A Python library (and CLI) for ...
+  validations:
+    required: true
+
+- type: input
+  id: package
+  attributes:
+    label: Package
+    description: Where the package is published.
+    placeholder: https://pypi.org/project/...
+  validations:
+    required: true
+
+- type: input
+  id: repository
+  attributes:
+    label: Repository
+    placeholder: https://github.com/...
+  validations:
+    required: true
+
+- type: input
+  id: integration-run
+  attributes:
+    label: Integration Run
+    description: A link to the workflow (or its status badge) that runs the integration test at least weekly.
+    placeholder: https://github.com/.../actions/workflows/integration.yml
+  validations:
+    required: true
+
+- type: input
+  id: maintainers
+  attributes:
+    label: Maintainer(s)
+    placeholder: "@your-github-username"
+  validations:
+    required: true
+
+- type: input
+  id: supported-versions
+  attributes:
+    label: Supported amazon-auth Versions
+    placeholder: ">=1.0,<2"
+  validations:
+    required: true
