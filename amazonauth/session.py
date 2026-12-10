@@ -3,9 +3,10 @@
 import json
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional, Type, Union
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 import requests.adapters
@@ -20,6 +21,27 @@ from amazonauth.forms import (AuthForm, AcicAuthBlocker, CaptchaForm, JSAuthBloc
 from amazonauth.util import AmazonSessionResponse, load_class, make_private_dirs, select_one, write_private_file
 
 logger = logging.getLogger(__name__)
+
+
+#: The path Amazon serves its "I am human" checkpoint page under, in place of the page asked for. The form's own
+#: ``/checkpoint/validate`` is not one.
+CHECKPOINT_PATH = re.compile(r"/checkpoint/(?!validate(?:[/?#]|$))")
+#: The path that page's form posts to, on the same host.
+CHECKPOINT_VALIDATE_PATH = "/checkpoint/validate"
+#: The name of its checkbox, which the page requires before the form may submit.
+CHECKPOINT_CHECKBOX = "continueCheck"
+#: The form's token, which changes with every page.
+CHECKPOINT_TOKEN_REGEX = re.compile(r'name="token"\s+value="([^"]+)"')
+
+
+def is_checkpoint(response: AmazonSessionResponse) -> bool:
+    """
+    Whether a response is Amazon's checkpoint page, by where it ended up rather than what it holds.
+
+    :param response: The response to check.
+    :return: ``True`` if Amazon served the checkpoint page.
+    """
+    return CHECKPOINT_PATH.search(str(getattr(response.response, "url", "") or "")) is not None
 
 
 class IODefault:
@@ -231,6 +253,7 @@ class AmazonSession:
                 url: str,
                 persist_cookies: Optional[bool] = None,
                 binary: bool = False,
+                _checkpoint_retried: bool = False,
                 **kwargs: Any) -> AmazonSessionResponse:
         """
         Execute the request against Amazon with base headers, parsing and storing the response.
@@ -243,6 +266,8 @@ class AmazonSession:
             persisted when the session's own :attr:`persist_cookies` is ``False``.
         :param binary: ``True`` if the response is a file, like a PDF, rather than a page. It is not parsed as HTML,
             and ``debug`` mode doesn't write it to a page file.
+        :param _checkpoint_retried: Whether a request that met Amazon's checkpoint page has already been repeated
+            once, after which the page is returned as it is.
         :param kwargs: Remaining ``kwargs`` will be passed to :func:`requests.request`.
         :return: The response from the executed request.
         """
@@ -276,6 +301,11 @@ class AmazonSession:
             with cookies_file_lock:
                 self._write_cookie_jar()
 
+        if not binary and not _checkpoint_retried and is_checkpoint(amazon_session_response):
+            logger.debug("Amazon answered with its checkpoint page, posting its form")
+            if self.pass_checkpoint(amazon_session_response, url):
+                return self.request(method, url, persist_cookies=persist_cookies, _checkpoint_retried=True, **kwargs)
+
         if self.debug:
             final_url = amazon_session_response.response.url
             url_str = ""
@@ -294,6 +324,28 @@ class AmazonSession:
                 logger.debug(f"Response written to file: {page_path}")
 
         return amazon_session_response
+
+    def pass_checkpoint(self,
+                        response: AmazonSessionResponse,
+                        url: str) -> bool:
+        """
+        Tick Amazon's checkpoint page's checkbox and submit its form, and say whether it cleared.
+
+        The page's script only enables its button, so the form is posted without a browser, and the cookies it
+        sets are persisted like any other request's.
+
+        :param response: The checkpoint page's response.
+        :param url: The URL that met the checkpoint, on whose host the form posts.
+        :return: ``True`` if the page cleared, ``False`` if it carries no form or the post did not clear it.
+        """
+        found = CHECKPOINT_TOKEN_REGEX.search(response.response.text or "")
+        if not found:
+            return False
+
+        passed = self.request("POST", urljoin(url, CHECKPOINT_VALIDATE_PATH),
+                              data={"token": found.group(1), CHECKPOINT_CHECKBOX: "true"})
+
+        return passed.response.status_code == 200 and not is_checkpoint(passed)
 
     def get(self,
             url: str,
