@@ -30,6 +30,8 @@ Amazon Auth - Sign in to Amazon's consumer website from Python
 
    .. image:: https://img.shields.io/pypi/v/amazon-auth
       :target: https://pypi.org/project/amazon-auth
+   .. image:: https://img.shields.io/pypi/dm/amazon-auth
+      :target: https://pypistats.org/packages/amazon-auth
    .. image:: https://img.shields.io/pypi/pyversions/amazon-auth.svg
       :target: https://pypi.org/project/amazon-auth
    .. image:: https://img.shields.io/codecov/c/github/alexdlaird/amazon-auth
@@ -39,7 +41,7 @@ Amazon Auth - Sign in to Amazon's consumer website from Python
    .. image:: https://img.shields.io/readthedocs/amazon-auth
       :target: https://amazon-auth.readthedocs.io
    .. image:: https://img.shields.io/github/license/alexdlaird/amazon-auth
-      :target: https://github.com/alexdlaird/amazon-auth
+      :target: https://github.com/alexdlaird/amazon-auth/blob/main/LICENSE
 
 ``amazon-auth`` is an unofficial library that signs in to Amazon's consumer website and persists the session, so it
 can be reused from Python. It handles sign-in, OTP and MFA, challenges, and browser sign-in.
@@ -133,7 +135,8 @@ environment variables ``amazon-auth`` looks for are:
 Any other config value can be set the same way, as ``AMAZON_<KEY>`` (see :class:`~amazonauth.conf.AmazonAuthConfig`).
 
 A configured username also applies to :class:`~amazonauth.contrib.browser.playwright.PlaywrightBrowserLogin`: it's filled in and submitted for you, so the
-browser opens on Amazon's password or passkey step. The browser never fills in your password.
+browser opens on Amazon's password or passkey step. That browser never fills in your password: you type it on
+Amazon's own page.
 
 Handling Challenges
 -------------------
