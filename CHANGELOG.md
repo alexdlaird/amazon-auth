@@ -6,6 +6,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased](https://github.com/alexdlaird/amazon-auth/compare/1.1.3...HEAD)
 
+### Fixed
+
+- An expired session that Amazon sends through sign-in on to another page, such as "Verifying browser capabilities", is now caught as needing sign-in.
+- `PlaywrightJSAuthForm` signs in past Amazon's new "Verifying browser capabilities" page. Without it, sign-in reports a JavaScript challenge rather than an unknown page.
+
 ## [1.1.3](https://github.com/alexdlaird/amazon-auth/compare/1.1.2...1.1.3) - 2026-12-03
 
 ### Added

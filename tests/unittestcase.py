@@ -247,6 +247,16 @@ class UnitTestCase(unittest.TestCase):
             headers={"Location": self.test_config.constants.SIGN_IN_URL}
         )
 
+    def given_authenticated_url_redirects_through_login_to(self,
+                                                           landing_url,
+                                                           body):
+        requested_url = self.test_config.constants.SESSION_CHECK_URL
+        sign_in_url = f"{self.test_config.constants.SIGN_IN_URL}?openid.return_to={requested_url}"
+        responses.add(responses.GET, requested_url, status=302, headers={"Location": sign_in_url})
+        responses.add(responses.GET, sign_in_url, status=307, headers={"Location": landing_url})
+        responses.add(responses.GET, landing_url, body=body)
+        return sign_in_url
+
     def given_authenticated_url_renders_login(self,
                                               method=responses.GET):
         with open(os.path.join(self.RESOURCES_DIR, "auth", "signin.html"), "r", encoding="utf-8") as f:

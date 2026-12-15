@@ -224,7 +224,7 @@ class AmazonSession:
                 AcicAuthBlocker(config),
                 JSAuthBlocker(config,
                               config.constants.JS_ROBOT_TEXT_REGEX,
-                              config.constants.AKAMAI_INTERSTITIAL_REGEX)]
+                              f"{config.constants.AKAMAI_INTERSTITIAL_REGEX}|{config.constants.RX_CHALLENGE_REGEX}")]
 
     def request(self,
                 method: str,
@@ -544,28 +544,17 @@ class AmazonSession:
         return error_msg
 
     def _sign_in_redirect_url(self,
-                              amazon_session_response: AmazonSessionResponse) -> Optional[str]:
-        """
-        Return the sign-in URL if the response landed on a sign-in page, rendered a sign-in form, or
-        redirected through sign-in to an interstitial instead of returning to the requested path.
-        """
+                              response: Response) -> Optional[str]:
+        urls = [hop.url for hop in response.history] + [response.url]
         sign_in_urls = (self.config.constants.SIGN_IN_URL, self.config.constants.SIGN_IN_CLAIM_URL)
-        final_url = amazon_session_response.response.url
-        if any(final_url.startswith(url) for url in sign_in_urls):
-            return final_url
-        if (amazon_session_response.parsed and
-                amazon_session_response.parsed.select_one(self.config.selectors.SIGN_IN_FORM_SELECTOR) is not None):
-            return final_url
+        sign_in_index = next((i for i, url in enumerate(urls) if url.startswith(sign_in_urls)), None)
+        if sign_in_index is None:
+            return None
 
-        history = amazon_session_response.response.history or []
-        final_path = urlparse(final_url).path.rstrip("/")
-        for idx, hop in enumerate(history):
-            hop_url = hop.url
-            if any(hop_url.startswith(url) for url in sign_in_urls):
-                prior_path = urlparse(history[idx - 1].url).path.rstrip("/") if idx > 0 else None
-                if prior_path is None or final_path != prior_path:
-                    return hop_url
-        return None
+        requested_path = urlparse(urls[sign_in_index - 1]).path.rstrip("/") if sign_in_index else None
+        if requested_path == urlparse(response.url).path.rstrip("/"):
+            return None
+        return urls[sign_in_index]
 
     def check_response(self,
                        amazon_session_response: AmazonSessionResponse,
@@ -584,7 +573,10 @@ class AmazonSession:
         """
         if not amazon_session_response.response.ok:
             raise AmazonAuthError(self.build_response_error(amazon_session_response.response), meta=meta)
-        redirect_url = self._sign_in_redirect_url(amazon_session_response)
+        redirect_url = self._sign_in_redirect_url(amazon_session_response.response)
+        if (redirect_url is None and amazon_session_response.parsed and
+                amazon_session_response.parsed.select_one(self.config.selectors.SIGN_IN_FORM_SELECTOR) is not None):
+            redirect_url = amazon_session_response.response.url
         if redirect_url is not None:
             logger.debug(f"Amazon redirected to login at {redirect_url}, so the persisted session needs to sign in "
                          f"again.")
