@@ -19,11 +19,13 @@ Three challenge types are covered:
   challenge page. Amazon may embed a WAF token challenge, a visual grid Puzzle (e.g. "Choose all the
   buckets"), or both. These are passed to a WAF solver extra, when one is also configured, or handed to you
   (see below).
-- **JS bot detection** — the ``"verify that you're not a robot / Enable JavaScript"`` page, and Akamai Bot
-  Manager's interstitial, a blank page that verifies the browser and then reloads, which Amazon sometimes serves in
-  place of a page. :class:`~amazonauth.contrib.browser.playwright.PlaywrightJSAuthForm` is a best-effort handler
+- **JS bot detection** — the ``"verify that you're not a robot / Enable JavaScript"`` page, Amazon's "Verifying browser
+  capabilities" page (``/nojavascript``), which it serves in place of the sign-in page, and Akamai Bot Manager's
+  interstitial, a blank page that verifies the browser and then reloads, which Amazon sometimes serves in place of a
+  page. :class:`~amazonauth.contrib.browser.playwright.PlaywrightJSAuthForm` is a best-effort handler
   for these; effectiveness depends on whether the challenge resolves in a real browser without a
-  visual puzzle.
+  visual puzzle. Since Amazon checks every sign-in page this way, the browser also fills in and submits the sign-in
+  pages that follow it.
 - **AWS WAF (manual)** (Web Application Firewall) — :class:`~amazonauth.contrib.browser.playwright.PlaywrightManualWafForm` opens a visible browser
   window for you to solve the challenge yourself, suitable when a display is available.
 
@@ -60,8 +62,8 @@ this order: ``amazonauth.contrib.browser.playwright.PlaywrightAcicForm``, then
 
 :class:`~amazonauth.contrib.browser.playwright.PlaywrightAcicForm` handles the ACIC challenge
 page and should be registered first. :class:`~amazonauth.contrib.browser.playwright.PlaywrightJSAuthForm`
-is the best-effort fallback for the pure JS bot-detection page and Akamai's interstitial, and should be registered
-after.
+is the best-effort fallback for the pure JS bot-detection page, the "Verifying browser capabilities" page and Akamai's
+interstitial, and should be registered after.
 
 .. _manual-waf-solving:
 
@@ -92,8 +94,9 @@ cannot solve them, so ``PlaywrightAcicForm`` passes them on:
 
 - **Automated** — register a :doc:`WAF solver extra <waf>` alongside ``PlaywrightAcicForm``.
   ``PlaywrightAcicForm`` passes embedded challenges to it, without additional configuration.
-  ``PlaywrightJSAuthForm`` is only needed here for Akamai's interstitial, since the JS bot-detection page is a WAF
-  challenge, which goes to the WAF solver extra.
+  ``PlaywrightJSAuthForm`` is still needed here, listed after the WAF solver extra, for the "Verifying browser
+  capabilities" page and Akamai's interstitial, which are not WAF challenges, while the JS bot-detection page goes to
+  the WAF solver extra.
 
 When more than one is registered, a challenge goes to each in the order they're listed in ``auth_forms_classes``, until
 one handles it. That holds for a standalone WAF challenge too. For instance, a WAF solver extra and then

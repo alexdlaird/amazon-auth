@@ -49,12 +49,14 @@ def _make_mock_playwright(final_url="https://www.amazon.com/ap/success",
 
     mock_page = MagicMock()
     mock_page.url = final_url
+    mock_page.content.return_value = "<html><body></body></html>"
     if timeout_error_cls:
         mock_page.wait_for_url.side_effect = timeout_error_cls("timed out")
 
     mock_context = MagicMock()
     mock_context.new_page.return_value = mock_page
     mock_context.cookies.return_value = pw_cookies
+    mock_page.context = mock_context
 
     mock_browser = MagicMock()
     mock_browser.new_context.return_value = mock_context
@@ -1073,9 +1075,10 @@ class TestPlaywrightJSAuthForm(UnitTestCase):
 
         # THEN
         self.assertEqual(self.test_config.constants.JS_ROBOT_TEXT_REGEX, form.regex)
-        self.assertEqual(self.test_config.constants.AKAMAI_INTERSTITIAL_REGEX, form.markup_regex)
+        self.assertEqual(f"{self.test_config.constants.AKAMAI_INTERSTITIAL_REGEX}|"
+                         f"{self.test_config.constants.RX_CHALLENGE_REGEX}", form.markup_regex)
 
-    def test_is_challenge_url_always_false(self):
+    def test_is_challenge_url_false_off_verifying_page(self):
         # GIVEN
         form = PlaywrightJSAuthForm(self.test_config)
 

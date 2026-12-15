@@ -100,13 +100,7 @@ class AuthForm(ABC):
                 "Call AuthForm.select_form() first."
             )  # pragma: no cover
 
-        method = str(self.form.get("method", "GET")).upper()
-        if method == "GET" and "password" in self.data:
-            raise AmazonAuthSignInError("Sign-in was stopped, and your password was not sent: the sign-in form tried "
-                                        "to send it in plain text in the URL, which should never happen. This is "
-                                        f"either a bug in {self.config.PACKAGE_NAME} or something altering the page, "
-                                        "so check your network and environment, and report it at "
-                                        f"{self.config.ISSUES_URL}.")
+        method = self._checked_method()
 
         url = self._get_form_action(last_response)
         request_data: Dict[str, Any] = {"params" if method == "GET" else "data": self.data}
@@ -120,6 +114,22 @@ class AuthForm(ABC):
         self.clear_form()
 
         return form_response
+
+    def _checked_method(self) -> str:
+        if not self.form:
+            raise AmazonAuthError(
+                "Call AuthForm.select_form() first."
+            )  # pragma: no cover
+
+        method = str(self.form.get("method", "GET")).upper()
+        if method == "GET" and self.data and "password" in self.data:
+            raise AmazonAuthSignInError("Sign-in was stopped, and your password was not sent: the sign-in form tried "
+                                        "to send it in plain text in the URL, which should never happen. This is "
+                                        f"either a bug in {self.config.PACKAGE_NAME} or something altering the page, "
+                                        "so check your network and environment, and report it at "
+                                        f"{self.config.ISSUES_URL}.")
+
+        return method
 
     def clear_form(self) -> None:
         """

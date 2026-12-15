@@ -9,13 +9,13 @@ import subprocess
 import sys
 import time
 from abc import abstractmethod
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
-from urllib.parse import urlencode, urlparse
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
+from urllib.parse import urlencode, urljoin, urlparse
 
 from bs4 import Tag
 from requests import Response
 
-from amazonauth.conf import AmazonAuthConfig
+from amazonauth.conf import AmazonAuthConfig, cookies_file_lock
 from amazonauth.exception import (
     AmazonAuthChallengeUnsolvedError,
     AmazonAuthSignInError,
@@ -24,7 +24,7 @@ from amazonauth.exception import (
     AmazonAuthError,
     AmazonAuthWafSolverError,
 )
-from amazonauth.forms import AuthForm
+from amazonauth.forms import AcicAuthBlocker, AuthForm, JSAuthBlocker, PasskeyForm
 from amazonauth.util import AmazonSessionResponse, has_display, make_private_dirs, write_private_file
 
 if TYPE_CHECKING:
@@ -37,6 +37,35 @@ BODY_TEXT_LENGTH_JS = "() => (document.body && document.body.innerText || '').le
 SIGN_IN_POLL_INTERVAL_MS = 2000
 SIGN_IN_SETTLE_MS = 2000
 SIGN_IN_PREFILL_TIMEOUT_MS = 5000
+TYPING_DELAY_MS = 60
+TYPED_INPUT_TYPES = ("text", "email", "tel", "password", "number", "search")
+FILL_FORM_JS = """([index, data]) => {
+  const form = document.querySelectorAll('form')[index];
+  for (const [name, value] of Object.entries(data)) {
+    const fields = Array.from(form.elements).filter(field => field.name === name);
+    if (!fields.length) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    for (const field of fields) {
+      if (field.type === 'checkbox') {
+        field.checked = true;
+      } else if (field.type === 'radio') {
+        field.checked = field.value === String(value);
+      } else {
+        field.value = value;
+      }
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      field.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+  }
+}"""
+FIND_FORM_JS = """([id, name, action]) => Array.from(document.querySelectorAll('form')).findIndex(form =>
+  id ? form.id === id : form.getAttribute('name') === name && (form.getAttribute('action') || '') === action)"""
+SUBMIT_FORM_JS = "(index) => document.querySelectorAll('form')[index].requestSubmit()"
 
 
 class PlaywrightBrowserLauncher:
@@ -226,6 +255,7 @@ class PlaywrightAuthForm(AuthForm):
         #: browser window (as opposed to an automated third-party solver). Forms with
         #: this set act as the free, manual solver for an embedded ACIC challenge.
         self.manual: bool = False
+        self._document: Any = None
 
     def fill_form(self,
                   additional_attrs: Optional[Dict[str, Any]] = None) -> None:
@@ -286,11 +316,13 @@ class PlaywrightAuthForm(AuthForm):
         with sync_playwright() as pw:
             browser = PlaywrightBrowserLauncher(self.config).launch(pw, self.headless)
 
-            context = browser.new_context()
+            context = browser.new_context(user_agent=self.config.constants.BASE_HEADERS.get("User-Agent"))
 
             self._inject_cookies(context, original_url)
 
             page = context.new_page()
+            self._document = None
+            page.on("response", lambda document: self._remember_document(page, document))
             page.goto(original_url)
             logger.debug(f"Browser navigated to challenge URL: {page.url}")
 
@@ -314,10 +346,16 @@ class PlaywrightAuthForm(AuthForm):
             final_url = page.url
             logger.debug(f"Browser challenge resolved, final URL: {final_url}")
             self._save_debug_snapshot(page, output_dir, "browser-resolved")
+            browser_response = self._continue_in_browser(page, output_dir)
             self._harvest_cookies(context)
             browser.close()
 
-        response = self.amazon_session.get(final_url, persist_cookies=True)
+        if browser_response:
+            with cookies_file_lock:
+                self.amazon_session._write_cookie_jar()
+            response = browser_response
+        else:
+            response = self.amazon_session.get(final_url, persist_cookies=True)
         self.clear_form()
         return response
 
@@ -332,6 +370,22 @@ class PlaywrightAuthForm(AuthForm):
         :param output_dir: Directory for debug snapshots, or ``None`` when not in debug mode.
         """
         pass
+
+    def _continue_in_browser(self, page: Any, output_dir: Optional[str]) -> Optional[AmazonSessionResponse]:
+        """
+        Hook called once the challenge resolves, before the browser closes. Override in subclasses to carry on in the
+        browser rather than having the session fetch the page the challenge resolved to.
+
+        :param page: The Playwright ``Page`` past the challenge.
+        :param output_dir: Directory for debug snapshots, or ``None`` when not in debug mode.
+        :return: The page the browser stopped on, or ``None`` for the session to fetch the resolved page itself.
+        """
+        return None
+
+    def _remember_document(self, page: Any, response: Any) -> None:
+        request = response.request
+        if request.is_navigation_request() and request.frame == page.main_frame and not 300 <= response.status < 400:
+            self._document = response
 
     @abstractmethod
     def _is_challenge_url(self, url: str, original_url: str) -> bool:
@@ -365,7 +419,8 @@ class PlaywrightAuthForm(AuthForm):
     def _harvest_cookies(self, context: Any) -> None:
         if not self.amazon_session:
             return  # pragma: no cover
-        self.amazon_session._load_cookie_jar_data(context.cookies())
+        site_cookies = [cookie for cookie in context.cookies() if self.amazon_session._is_site_cookie(cookie)]
+        self.amazon_session._load_cookie_jar_data(site_cookies)
 
     def _save_debug_snapshot(self, page: Any, output_dir: Optional[str], name: str) -> None:
         if not output_dir:
@@ -701,8 +756,10 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
     depends on whether the challenge can be resolved by a real browser without a visual puzzle.
 
     Detects the challenge via ``JS_ROBOT_TEXT_REGEX`` against the page text, or Akamai Bot Manager's interstitial via
-    ``AKAMAI_INTERSTITIAL_REGEX`` against its markup, and waits for the page to render something other than the
-    challenge.
+    ``AKAMAI_INTERSTITIAL_REGEX`` and Amazon's "Verifying browser capabilities" page via ``RX_CHALLENGE_REGEX``
+    against their markup, and waits for the page to render something other than the challenge, away from
+    ``RX_CHALLENGE_PATH``. If that's a sign-in page, the browser fills it in and submits it, with the same
+    :class:`~amazonauth.forms.AuthForm` the session would use, and each page after it, until the session is signed in.
 
     Register by adding ``amazonauth.contrib.browser.playwright.PlaywrightJSAuthForm`` to ``auth_forms_classes`` in
     :class:`~amazonauth.conf.AmazonAuthConfig`.
@@ -713,8 +770,9 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
         super().__init__(config)
         #: The regex used to detect the JavaScript bot-detection page text.
         self.regex: str = config.constants.JS_ROBOT_TEXT_REGEX
-        #: The regex used to detect Akamai's interstitial JavaScript challenge by its markup, since it has no text.
-        self.markup_regex: str = config.constants.AKAMAI_INTERSTITIAL_REGEX
+        #: The regex used to detect Akamai's interstitial and Amazon's "Verifying browser capabilities" page by their
+        #: markup.
+        self.markup_regex: str = f"{config.constants.AKAMAI_INTERSTITIAL_REGEX}|{config.constants.RX_CHALLENGE_REGEX}"
         self._found_by_markup: bool = False
 
     def select_form(self,
@@ -722,7 +780,8 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
                     parsed: Tag) -> bool:
         """
         Detect a JavaScript bot-detection page by matching ``JS_ROBOT_TEXT_REGEX`` against the page text, or Akamai's
-        interstitial by matching ``AKAMAI_INTERSTITIAL_REGEX`` against its markup.
+        interstitial or Amazon's "Verifying browser capabilities" page by matching ``AKAMAI_INTERSTITIAL_REGEX`` or
+        ``RX_CHALLENGE_REGEX`` against its markup.
 
         :param amazon_session: The ``AmazonSession`` on which to submit the form.
         :param parsed: The ``Tag`` for the page being inspected.
@@ -764,8 +823,129 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
             ) from e
 
     def _is_challenge_url(self, url: str, original_url: str) -> bool:
-        # This challenge resolves at its own URL, so only _on_challenge_page can detect it resolving
-        return False
+        # Most of these resolve at their own URL, so only _on_challenge_page can detect them resolving
+        return urlparse(url).path.startswith(self.config.constants.RX_CHALLENGE_PATH)
+
+    def _continue_in_browser(self, page: Any, output_dir: Optional[str]) -> Optional[AmazonSessionResponse]:
+        # Amazon checks each sign-in page with JavaScript, so a token the session takes from the browser lasts only a
+        # request or so
+        if not self.amazon_session:
+            return None  # pragma: no cover
+
+        constants = self.config.constants
+        sign_in_pages = tuple(urljoin(sign_in_url, "./")
+                              for sign_in_url in (constants.SIGN_IN_URL, constants.SIGN_IN_CLAIM_URL))
+        submitted = False
+        for step in range(self.config.max_auth_attempts):
+            cookie_names = {cookie["name"] for cookie in page.context.cookies()
+                            if self.amazon_session._is_site_cookie(cookie)}
+            if (all(name in cookie_names for name in constants.COOKIES_SET_WHEN_AUTHENTICATED) or
+                    not page.url.startswith(sign_in_pages)):
+                break
+
+            selected = self._select_browser_form(page, self._served_page(page))
+            if not selected:
+                break
+
+            self._submit_in_browser(*selected, page, output_dir)
+            self._save_debug_snapshot(page, output_dir, f"browser-sign-in-{step}")
+            submitted = True
+
+        return self._served_page(page) if submitted else None
+
+    def _served_page(self, page: Any) -> AmazonSessionResponse:
+        from playwright.sync_api import Error as PlaywrightError  # type: ignore[import-not-found]
+
+        html = None
+        status_code = 200
+        if self._document is not None and self._document.url == page.url:
+            try:
+                html = self._document.text()
+                status_code = self._document.status
+            except PlaywrightError:
+                logger.debug(f"The browser kept no copy of {page.url} as served, so its current content is read.")
+        if html is None:
+            html = page.content()
+
+        response = Response()
+        response.status_code = status_code
+        response.url = page.url
+        response._content = html.encode("utf-8")
+        response.encoding = "utf-8"
+        return AmazonSessionResponse(response, self.config.bs4_parser)
+
+    def _select_browser_form(self, page: Any, response: AmazonSessionResponse) -> Optional[Tuple[AuthForm, int]]:
+        if not self.amazon_session:
+            return None  # pragma: no cover
+
+        for form in self.amazon_session.auth_forms:
+            if isinstance(form, (AcicAuthBlocker, JSAuthBlocker)):
+                return None
+            if not form.select_form(self.amazon_session, response.parsed):
+                continue
+            if not (type(form).submit is AuthForm.submit or isinstance(form, PasskeyForm)) or form.form is None:
+                return None
+
+            index = page.evaluate(FIND_FORM_JS, [form.form.get("id"), form.form.get("name"),
+                                                 str(form.form.get("action", ""))])
+            return (form, index) if index >= 0 else None
+
+        return None
+
+    def _submit_in_browser(self,
+                           form: AuthForm,
+                           index: int,
+                           page: Any,
+                           output_dir: Optional[str]) -> None:
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # type: ignore[import-not-found]
+
+        timeout = self.config.browser_timeout * 1000
+        try:
+            form.fill_form()
+            if isinstance(form, PasskeyForm) and form.password_challenge_link:
+                page.goto(urljoin(page.url, str(form.password_challenge_link["href"])))
+            else:
+                form._checked_method()
+                untyped = self._type_visible_fields(page.locator("form").nth(index), form.data or {})
+                page.evaluate(FILL_FORM_JS, [index, untyped])
+                with page.expect_navigation(timeout=timeout):
+                    self._click_submit(page, index)
+            page.wait_for_url(lambda url: not self._is_challenge_url(url, url), timeout=timeout)
+            page.wait_for_load_state("load", timeout=timeout)
+
+            form._handle_errors(self._served_page(page))
+        except PlaywrightTimeoutError as e:
+            logger.debug(f"Browser timed out after {type(form).__name__} at URL: {page.url}")
+            self._save_debug_snapshot(page, output_dir, "browser-sign-in-timeout")
+            raise AmazonAuthError(
+                f"Timed out after {self.config.browser_timeout} seconds waiting for Amazon to answer the sign-in page "
+                f"in the browser."
+            ) from e
+        finally:
+            form.clear_form()
+
+    def _type_visible_fields(self, form_locator: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        untyped = {}
+        for name, value in data.items():
+            field = form_locator.locator(f"[name={json.dumps(name)}]")
+            if field.count() != 1 or not field.is_visible() or \
+                    (field.get_attribute("type") or "text").lower() not in TYPED_INPUT_TYPES:
+                untyped[name] = value
+                continue
+            if field.input_value() == str(value):
+                continue
+            field.click()
+            field.fill("")
+            field.press_sequentially(str(value), delay=TYPING_DELAY_MS)
+        return untyped
+
+    def _click_submit(self, page: Any, index: int) -> None:
+        submit = page.locator("form").nth(index).locator(
+            "input[type='submit'], button[type='submit'], button:not([type])").first
+        if submit.count() and submit.is_visible():
+            submit.click()
+        else:
+            page.evaluate(SUBMIT_FORM_JS, index)
 
 
 class PlaywrightManualWafForm(PlaywrightAuthForm):

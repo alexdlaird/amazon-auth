@@ -1525,6 +1525,71 @@ class TestSession(UnitTestCase):
         self.assertIn("returned 503", str(cm.exception))
         self.assertEqual(1, history_response.call_count)
 
+    @responses.activate
+    def test_check_session_verify_login_redirect_gated_by_interstitial(self):
+        # GIVEN
+        self.given_persisted_session_exists()
+        amazon_session = AmazonSession("some-username@gmail.com", "some-password", config=self.test_config)
+        self.given_authenticated_url_redirects_through_login_to(
+            f"{self.test_config.constants.BASE_URL}/nojavascript?__rx_cbl=2",
+            "<html><body><div id='main-message'></div></body></html>")
+
+        # WHEN
+        session_verified = amazon_session.check_session(verify=True)
+
+        # THEN
+        self.assertFalse(session_verified)
+        self.assertTrue(amazon_session._sign_in_required)
+
+    @responses.activate
+    def test_check_response_gated_signin_sets_redirect_url(self):
+        # GIVEN
+        self.given_persisted_session_exists()
+        amazon_session = AmazonSession("some-username@gmail.com", "some-password", config=self.test_config)
+        signin_url = self.given_authenticated_url_redirects_through_login_to(
+            f"{self.test_config.constants.BASE_URL}/nojavascript?__rx_cbl=2",
+            "<html><body><div id='main-message'></div></body></html>")
+        response = amazon_session.get(self.test_config.constants.SESSION_CHECK_URL)
+
+        # WHEN
+        with self.assertRaises(AmazonAuthRedirectError) as cm:
+            amazon_session.check_response(response)
+
+        # THEN
+        self.assertEqual(signin_url, cm.exception.meta["redirect_url"])
+        self.assertTrue(amazon_session._sign_in_required)
+
+    @responses.activate
+    def test_check_session_verify_sso_bounce_through_signin_stays_verified(self):
+        # GIVEN
+        self.given_persisted_session_exists()
+        amazon_session = AmazonSession("some-username@gmail.com", "some-password", config=self.test_config)
+        self.given_authenticated_url_redirects_through_login_to(
+            self.test_config.constants.SESSION_CHECK_URL,
+            "<html><body><div class='order-card'></div></body></html>")
+
+        # WHEN
+        session_verified = amazon_session.check_session(verify=True)
+
+        # THEN
+        self.assertTrue(session_verified)
+
+    @responses.activate
+    def test_check_session_verify_redirects_to_claim(self):
+        # GIVEN
+        self.given_persisted_session_exists()
+        amazon_session = AmazonSession("some-username@gmail.com", "some-password", config=self.test_config)
+        orders_url = self.test_config.constants.SESSION_CHECK_URL
+        claim_url = f"{self.test_config.constants.SIGN_IN_CLAIM_URL}?openid.return_to={orders_url}"
+        responses.add(responses.GET, orders_url, status=302, headers={"Location": claim_url})
+        responses.add(responses.GET, claim_url, body="<html><body><div>Sign in</div></body></html>")
+
+        # WHEN
+        session_verified = amazon_session.check_session(verify=True)
+
+        # THEN
+        self.assertFalse(session_verified)
+
 
 class TestChallengeFormOrder(UnitTestCase):
     def setUp(self):

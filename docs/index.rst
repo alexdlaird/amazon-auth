@@ -88,7 +88,7 @@ Building on ``amazon-auth``
 
 Packages that read more of Amazon's website, like |amazon-orders|_, are built on
 ``amazon-auth`` by subclassing its config, session, constants and selectors, and registering its CLI commands. See
-:doc:`downstream`.
+:doc:`downstream`, and :ref:`Available Packages <downstream-available-packages>` for what's built on it.
 
 .. _secure-sign-in:
 

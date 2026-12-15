@@ -44,8 +44,9 @@ HTTP requests alone. Several opt-in extras address these:
 - **AWS WAF JavaScript challenge (manual)** — the ``[browser]`` extra opens a visible browser
   window for you to solve the challenge yourself. Suitable when a display is available and you
   are able to handle the challenge interactively. See :ref:`manual-waf-solving` in :doc:`browser` for setup.
-- **ACIC challenge** (``/ax/aaut/verify/ap/challenge``) or **JS bot-detection page**, including Akamai Bot
-  Manager's interstitial (a blank page that verifies the browser and then reloads) — the
+- **ACIC challenge** (``/ax/aaut/verify/ap/challenge``) or **JS bot-detection page**, including Amazon's "Verifying
+  browser capabilities" page (``/nojavascript``) and Akamai Bot Manager's interstitial (a blank page that verifies the
+  browser and then reloads) — the
   ``[browser]`` extra handles these by running a headless browser. When the
   ACIC page also embeds a challenge, it's passed to a configured WAF solver extra as part of the same flow.
   See :doc:`browser` for setup.

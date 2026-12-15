@@ -224,7 +224,7 @@ class AmazonSession:
                 AcicAuthBlocker(config),
                 JSAuthBlocker(config,
                               config.constants.JS_ROBOT_TEXT_REGEX,
-                              config.constants.AKAMAI_INTERSTITIAL_REGEX)]
+                              f"{config.constants.AKAMAI_INTERSTITIAL_REGEX}|{config.constants.RX_CHALLENGE_REGEX}")]
 
     def request(self,
                 method: str,
@@ -543,6 +543,19 @@ class AmazonSession:
                           "Wait a bit before trying again.")
         return error_msg
 
+    def _sign_in_redirect_url(self,
+                              response: Response) -> Optional[str]:
+        urls = [hop.url for hop in response.history] + [response.url]
+        sign_in_urls = (self.config.constants.SIGN_IN_URL, self.config.constants.SIGN_IN_CLAIM_URL)
+        sign_in_index = next((i for i, url in enumerate(urls) if url.startswith(sign_in_urls)), None)
+        if sign_in_index is None:
+            return None
+
+        requested_path = urlparse(urls[sign_in_index - 1]).path.rstrip("/") if sign_in_index else None
+        if requested_path == urlparse(response.url).path.rstrip("/"):
+            return None
+        return urls[sign_in_index]
+
     def check_response(self,
                        amazon_session_response: AmazonSessionResponse,
                        meta: Optional[Dict[str, Any]] = None) -> None:
@@ -560,10 +573,11 @@ class AmazonSession:
         """
         if not amazon_session_response.response.ok:
             raise AmazonAuthError(self.build_response_error(amazon_session_response.response), meta=meta)
-        if (amazon_session_response.response.url.startswith(self.config.constants.SIGN_IN_URL) or
-                (amazon_session_response.parsed and
-                 amazon_session_response.parsed.select_one(self.config.selectors.SIGN_IN_FORM_SELECTOR) is not None)):
+        redirect_url = self._sign_in_redirect_url(amazon_session_response.response)
+        if (redirect_url is None and amazon_session_response.parsed and
+                amazon_session_response.parsed.select_one(self.config.selectors.SIGN_IN_FORM_SELECTOR) is not None):
             redirect_url = amazon_session_response.response.url
+        if redirect_url is not None:
             logger.debug(f"Amazon redirected to login at {redirect_url}, so the persisted session needs to sign in "
                          f"again.")
             self._sign_in_required = True

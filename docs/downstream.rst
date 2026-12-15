@@ -4,7 +4,19 @@ Building on ``amazon-auth``
 
 ``amazon-auth`` is meant to be built on: a package that reads more of Amazon's website, like |amazon-orders|_, gets
 sign-in, the session, challenges, and the config file from ``amazon-auth``, and extends each by subclassing it. Every
-class below is meant to be subclassed this way.
+class on this page is meant to be subclassed this way.
+
+.. _downstream-available-packages:
+
+Available Packages
+------------------
+
+- |amazon-orders|_: A Python library (and CLI) for Amazon order history, line items, and transactions
+
+.. note::
+
+    Packages other than ``amazon-orders`` are built, published, and maintained by their own authors. See
+    `Getting Listed`_ to have yours added to these docs.
 
 Config
 ------
@@ -107,3 +119,38 @@ Shared Session and Config
 Every package built on ``amazon-auth`` reads the same config file and session, in ``~/.config/amazonorders``, so
 signing in once, with any of them, signs in all of them. A config file another package saved may name its own classes;
 if one of those packages isn't installed, ``amazon-auth`` falls back to the default for that key, with a warning.
+
+Testing
+-------
+
+To set up the tests that `Getting Listed`_ requires:
+
+- Save pages from Amazon (anonymized) and test against them, parsing the saved HTML offline.
+- Run the integration test from your package's own repo, with the account's credentials stored as secrets, so a change
+  on Amazon's side is caught before your users find it. Running it more often than weekly signs in more often, which
+  makes Amazon more likely to challenge the login. Start from the
+  `integration.yml <https://github.com/alexdlaird/amazon-orders/blob/main/.github/workflows/integration.yml>`_
+  workflow in ``amazon-orders``.
+
+Getting Listed
+--------------
+
+To be listed in `Available Packages`_, a package must:
+
+- Be published on PyPI.
+- Say near the top of its README that it's built on ``amazon-auth``, with a link to these docs.
+- Be tested against real pages saved from Amazon (anonymized), not generated ones.
+- Run an integration test against the live site at least weekly, and keep it passing.
+- Be open source and under an `OSI-approved <https://opensource.org/licenses>`_ license, so anyone can audit it.
+- Require ``amazon-auth`` up to its next major version (e.g. ``amazon-auth>=1.0.0,<2``).
+
+Additionally, since every package built on ``amazon-auth`` handles the user's credentials and shares one session (so one
+that gets the account challenged or flagged does so for all of them), a package must sign in only through
+``amazon-auth``'s session (registering its ``login``, ``logout``, and ``check-session`` commands for a CLI), and never
+store credentials anywhere else.
+
+Once it does, `request a link <https://github.com/alexdlaird/amazon-auth/issues/new?template=new-package.yml>`_ and
+we'll add it. A listed package stays listed while it's maintained: its integration run keeps passing, it supports each
+new major version of ``amazon-auth``, and issues about it get a response. If any of those lapses for more than 30 days,
+we'll pause the listing until it's back on track. Listing is at our discretion, so we may also decline or remove a
+listing for other reasons, such as a package that puts its users' accounts at risk.
