@@ -1668,3 +1668,70 @@ class TestMfaDeviceSelectForm(UnitTestCase):
 
 class RequestCookiesConstants(AuthConstants):
     REQUEST_COOKIES = {"lc-acbde": "en_GB"}
+
+
+CHECKPOINT_PAGE = ('<html><body><form method="POST" action="/checkpoint/validate" id="checkpointForm">'
+                   '<input type="hidden" name="token" value="SYNTH-TOKEN">'
+                   '<input type="checkbox" name="continueCheck" value="true"><span>I am human</span>'
+                   '</form></body></html>')
+
+
+class TestCheckpoint(UnitTestCase):
+    """Amazon's "I am human" page is ticked and the request repeated, without a browser."""
+
+    def setUp(self):
+        super().setUp()
+
+        self.amazon_session = AmazonSession("user@example.com", "some-password", config=self.test_config)
+        self.url = "https://www.amazon.com/your-orders/orders"
+        self.checkpoint = "https://www.amazon.com/checkpoint/continue?token=SYNTH"
+
+    @responses.activate
+    def test_checkpoint_page_is_ticked_and_the_request_repeated(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body=CHECKPOINT_PAGE, content_type="text/html")
+        responses.add(
+            responses.POST,
+            "https://www.amazon.com/checkpoint/validate",
+            body="cleared",
+            content_type="text/html",
+            match=[
+                responses.matchers.urlencoded_params_matcher(
+                    {"token": "SYNTH-TOKEN", "continueCheck": "true"}
+                )
+            ],
+        )
+        responses.add(responses.GET, self.url, body="<html>21 orders</html>", content_type="text/html")
+
+        # WHEN
+        result = self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertIn("21 orders", result.response.text)
+        self.assertEqual([responses.GET, responses.GET, responses.POST, responses.GET],
+                         [call.request.method for call in responses.calls])
+
+    @responses.activate
+    def test_a_checkpoint_without_a_form_is_returned_as_it_is(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body="<html>no form</html>", content_type="text/html")
+
+        # WHEN
+        result = self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertIn("/checkpoint/", result.response.url)
+        self.assertEqual([responses.GET, responses.GET], [call.request.method for call in responses.calls])
+
+    @responses.activate
+    def test_a_page_that_is_no_checkpoint_is_untouched(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, body="<html>orders</html>", content_type="text/html")
+
+        # WHEN
+        self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertEqual(1, len(responses.calls))
