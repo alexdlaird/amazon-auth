@@ -120,6 +120,13 @@ class AuthConstants:
     GOKU_PROPS_REGEX = r"window\.gokuProps\s*=\s*(\{.*?\});"
     ACIC_CHALLENGE_PATH = "/ax/aaut/verify/ap/challenge"
     WAF_TOKEN_COOKIE = "aws-waf-token"
+    #: The path Amazon serves its "I am human" checkpoint page under, in place of the page asked for. The form's own
+    #: ``/checkpoint/validate`` is not one.
+    CHECKPOINT_PATH_REGEX = r"/checkpoint/(?!validate(?:[/?#]|$))"
+    #: The path that checkpoint page's form posts to, on the same host.
+    CHECKPOINT_VALIDATE_PATH = "/checkpoint/validate"
+    #: The name of the checkpoint form's checkbox, which the page requires before the form may submit.
+    CHECKPOINT_CHECKBOX_NAME = "continueCheck"
 
     def __init__(self,
                  config: Optional[AmazonAuthConfig] = None) -> None:

@@ -3,9 +3,10 @@
 import json
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional, Type, Union
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 import requests.adapters
@@ -246,6 +247,29 @@ class AmazonSession:
         :param kwargs: Remaining ``kwargs`` will be passed to :func:`requests.request`.
         :return: The response from the executed request.
         """
+        amazon_session_response = self._request(method,
+                                                url,
+                                                persist_cookies=persist_cookies,
+                                                binary=binary,
+                                                **kwargs)
+
+        if not binary and self._is_checkpoint(amazon_session_response):
+            logger.debug("Amazon answered with its checkpoint page, posting its form")
+            if self._pass_checkpoint(amazon_session_response, url, persist_cookies=persist_cookies):
+                return self._request(method,
+                                     url,
+                                     persist_cookies=persist_cookies,
+                                     binary=binary,
+                                     **kwargs)
+
+        return amazon_session_response
+
+    def _request(self,
+                 method: str,
+                 url: str,
+                 persist_cookies: Optional[bool] = None,
+                 binary: bool = False,
+                 **kwargs: Any) -> AmazonSessionResponse:
         headers = {**self.config.constants.BASE_HEADERS, **(kwargs.get("headers") or {})}
         kwargs["headers"] = {name: value for name, value in headers.items() if name.lower() != "host"}
 
@@ -294,6 +318,29 @@ class AmazonSession:
                 logger.debug(f"Response written to file: {page_path}")
 
         return amazon_session_response
+
+    def _is_checkpoint(self,
+                       response: AmazonSessionResponse) -> bool:
+        return re.search(self.config.constants.CHECKPOINT_PATH_REGEX,
+                         str(getattr(response.response, "url", "") or "")) is not None
+
+    def _pass_checkpoint(self,
+                         response: AmazonSessionResponse,
+                         url: str,
+                         persist_cookies: Optional[bool] = None) -> bool:
+        token_input = select_one(response.parsed, self.config.selectors.CHECKPOINT_TOKEN_INPUT_SELECTOR)
+        token_name = token_input.get("name") if token_input is not None else None
+        token_value = token_input.get("value") if token_input is not None else None
+        if not isinstance(token_name, str) or not token_name or not isinstance(token_value, str) or not token_value:
+            return False
+
+        passed = self._request("POST",
+                               urljoin(url, self.config.constants.CHECKPOINT_VALIDATE_PATH),
+                               persist_cookies=persist_cookies,
+                               data={token_name: token_value,
+                                     self.config.constants.CHECKPOINT_CHECKBOX_NAME: "true"})
+
+        return passed.response.status_code == 200 and not self._is_checkpoint(passed)
 
     def get(self,
             url: str,

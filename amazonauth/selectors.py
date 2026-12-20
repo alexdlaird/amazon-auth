@@ -98,3 +98,4 @@ class AuthSelectors:
     DEFAULT_ERROR_TAG_SELECTOR = "div#auth-error-message-box:not(.aok-hidden *)"
     CAPTCHA_1_ERROR_SELECTOR = "div.cvf-widget-alert"
     CAPTCHA_2_ERROR_SELECTOR = "div.a-alert-info"
+    CHECKPOINT_TOKEN_INPUT_SELECTOR = "input[name='token']"
