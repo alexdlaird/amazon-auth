@@ -3,7 +3,6 @@
 import json
 import logging
 import os
-import re
 import time
 from typing import Any, Dict, List, Optional, Type, Union
 from urllib.parse import urljoin, urlparse
@@ -253,14 +252,13 @@ class AmazonSession:
                                                 binary=binary,
                                                 **kwargs)
 
-        if not binary and self._is_checkpoint(amazon_session_response):
-            logger.debug("Amazon answered with its checkpoint page, posting its form")
-            if self._pass_checkpoint(amazon_session_response, url, persist_cookies=persist_cookies):
-                return self._request(method,
-                                     url,
-                                     persist_cookies=persist_cookies,
-                                     binary=binary,
-                                     **kwargs)
+        if (self._is_checkpoint(amazon_session_response) and
+                self._pass_checkpoint(amazon_session_response, persist_cookies=persist_cookies)):
+            return self._request(method,
+                                 url,
+                                 persist_cookies=persist_cookies,
+                                 binary=binary,
+                                 **kwargs)
 
         return amazon_session_response
 
@@ -321,26 +319,24 @@ class AmazonSession:
 
     def _is_checkpoint(self,
                        response: AmazonSessionResponse) -> bool:
-        return re.search(self.config.constants.CHECKPOINT_PATH_REGEX,
-                         str(getattr(response.response, "url", "") or "")) is not None
+        return urlparse(response.response.url).path.startswith(self.config.constants.CHECKPOINT_PATH)
 
     def _pass_checkpoint(self,
                          response: AmazonSessionResponse,
-                         url: str,
                          persist_cookies: Optional[bool] = None) -> bool:
-        token_input = select_one(response.parsed, self.config.selectors.CHECKPOINT_TOKEN_INPUT_SELECTOR)
-        token_name = token_input.get("name") if token_input is not None else None
-        token_value = token_input.get("value") if token_input is not None else None
-        if not isinstance(token_name, str) or not token_name or not isinstance(token_value, str) or not token_value:
+        checkpoint_page = AmazonSessionResponse(response.response, self.config.bs4_parser)
+        token_input = select_one(checkpoint_page.parsed, self.config.selectors.CHECKPOINT_TOKEN_INPUT_SELECTOR)
+        if token_input is None or not token_input.get("value"):
             return False
 
-        passed = self._request("POST",
-                               urljoin(url, self.config.constants.CHECKPOINT_VALIDATE_PATH),
-                               persist_cookies=persist_cookies,
-                               data={token_name: token_value,
-                                     self.config.constants.CHECKPOINT_CHECKBOX_NAME: "true"})
+        logger.debug("Amazon returned its checkpoint page, submitting its form to continue ...")
+        self._request("POST",
+                      urljoin(response.response.url, self.config.constants.CHECKPOINT_VALIDATE_PATH),
+                      persist_cookies=persist_cookies,
+                      data={str(token_input["name"]): str(token_input["value"]),
+                            self.config.constants.CHECKPOINT_CHECKBOX_NAME: "true"})
 
-        return passed.response.status_code == 200 and not self._is_checkpoint(passed)
+        return True
 
     def get(self,
             url: str,
