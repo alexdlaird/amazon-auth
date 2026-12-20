@@ -839,8 +839,12 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
         for step in range(self.config.max_auth_attempts):
             cookie_names = {cookie["name"] for cookie in page.context.cookies()
                             if self.amazon_session._is_site_cookie(cookie)}
-            if (all(name in cookie_names for name in constants.COOKIES_SET_WHEN_AUTHENTICATED) or
-                    not page.url.startswith(sign_in_pages)):
+            if all(name in cookie_names for name in constants.COOKIES_SET_WHEN_AUTHENTICATED):
+                break
+            if page.url.startswith(urljoin(constants.BASE_URL, constants.CHECKPOINT_PATH)):
+                self._pass_checkpoint_in_browser(page)
+                continue
+            if not page.url.startswith(sign_in_pages):
                 break
 
             selected = self._select_browser_form(page, self._served_page(page))
@@ -923,6 +927,14 @@ class PlaywrightJSAuthForm(PlaywrightAuthForm):
             ) from e
         finally:
             form.clear_form()
+
+    def _pass_checkpoint_in_browser(self, page: Any) -> None:
+        checkbox = page.locator(f"input[name='{self.config.constants.CHECKPOINT_CHECKBOX_NAME}']")
+        form = page.locator("form").filter(has=checkbox)
+        checkbox.check()
+        with page.expect_navigation(timeout=self.config.browser_timeout * 1000):
+            form.locator("button[type='submit']").click()
+        page.wait_for_load_state("load", timeout=self.config.browser_timeout * 1000)
 
     def _type_visible_fields(self, form_locator: Any, data: Dict[str, Any]) -> Dict[str, Any]:
         untyped = {}

@@ -120,6 +120,9 @@ class AuthConstants:
     GOKU_PROPS_REGEX = r"window\.gokuProps\s*=\s*(\{.*?\});"
     ACIC_CHALLENGE_PATH = "/ax/aaut/verify/ap/challenge"
     WAF_TOKEN_COOKIE = "aws-waf-token"
+    CHECKPOINT_PATH = "/checkpoint/continue"
+    CHECKPOINT_VALIDATE_PATH = "/checkpoint/validate"
+    CHECKPOINT_CHECKBOX_NAME = "continueCheck"
 
     def __init__(self,
                  config: Optional[AmazonAuthConfig] = None) -> None:

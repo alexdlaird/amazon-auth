@@ -16,6 +16,7 @@ from amazonauth.constants import AuthConstants
 from amazonauth.exception import (AmazonAuthSignInError, AmazonAuthRedirectError, AmazonAuthError,
                                   AmazonAuthWafSolverError)
 from amazonauth.forms import AcicAuthBlocker, AuthForm, JSAuthBlocker, MfaDeviceSelectForm
+from amazonauth.selectors import AuthSelectors
 from amazonauth.session import AmazonSession, IODefault
 from amazonauth.util import AmazonSessionResponse
 from tests._auth_form_stubs import OtherStubAuthForm, StubAuthForm
@@ -1346,6 +1347,7 @@ class TestSession(UnitTestCase):
         session = AmazonSession("user", "pass", config=config)
         mock_response = MagicMock()
         mock_response.text = ""
+        mock_response.url = "https://www.amazon.com/"
 
         with patch.object(session.session, "request", return_value=mock_response) as mock_request:
             # WHEN
@@ -1358,6 +1360,7 @@ class TestSession(UnitTestCase):
         # GIVEN
         mock_response = MagicMock()
         mock_response.text = ""
+        mock_response.url = "https://www.amazon.com/"
 
         with patch.object(self.amazon_session.session, "request", return_value=mock_response) as mock_request:
             # WHEN
@@ -1372,6 +1375,7 @@ class TestSession(UnitTestCase):
         session = AmazonSession("user", "pass", config=config)
         mock_response = MagicMock()
         mock_response.text = ""
+        mock_response.url = "https://www.amazon.com/"
 
         with patch.object(session.session, "request", return_value=mock_response) as mock_request:
             # WHEN
@@ -1733,3 +1737,118 @@ class TestMfaDeviceSelectForm(UnitTestCase):
 
 class RequestCookiesConstants(AuthConstants):
     REQUEST_COOKIES = {"lc-acbde": "en_GB"}
+
+
+class CustomCheckpointConstants(AuthConstants):
+    CHECKPOINT_CHECKBOX_NAME = "customContinue"
+
+
+class CustomCheckpointSelectors(AuthSelectors):
+    CHECKPOINT_TOKEN_INPUT_SELECTOR = "input[name='customToken']"
+
+
+class TestCheckpoint(UnitTestCase):
+    def setUp(self):
+        super().setUp()
+
+        self.amazon_session = AmazonSession("some-username@gmail.com", "some-password", config=self.test_config)
+        self.url = "https://www.amazon.com/your-orders/orders"
+        self.checkpoint = "https://www.amazon.com/checkpoint/continue?token=some-token"
+        with open(os.path.join(self.RESOURCES_DIR, "auth", "checkpoint.html"), "r", encoding="utf-8") as f:
+            self.checkpoint_page = f.read()
+
+    @responses.activate
+    def test_checkpoint_page_is_ticked_and_the_request_repeated(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body=self.checkpoint_page, content_type="text/html")
+        responses.add(
+            responses.POST,
+            "https://www.amazon.com/checkpoint/validate",
+            body="cleared",
+            content_type="text/html",
+            match=[
+                responses.matchers.urlencoded_params_matcher(
+                    {"token": "some-token", "continueCheck": "true"}
+                )
+            ],
+        )
+        responses.add(responses.GET, self.url, body="<html>21 orders</html>", content_type="text/html")
+
+        # WHEN
+        result = self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertIn("21 orders", result.response.text)
+        self.assertEqual([responses.GET, responses.GET, responses.POST, responses.GET],
+                         [call.request.method for call in responses.calls])
+
+    @responses.activate
+    def test_checkpoint_overrides_via_constants_and_selectors(self):
+        # GIVEN
+        config = AmazonAuthConfig(
+            data={
+                "output_dir": self.test_config.output_dir,
+                "cookie_jar_path": self.test_config.cookie_jar_path,
+                "constants_class": f"{CustomCheckpointConstants.__module__}.CustomCheckpointConstants",
+                "selectors_class": f"{CustomCheckpointSelectors.__module__}.CustomCheckpointSelectors",
+            }
+        )
+        session = AmazonSession("some-username@gmail.com", "some-password", config=config)
+        custom_page = ('<html><body><form method="POST" action="/checkpoint/validate">'
+                       '<input type="hidden" name="customToken" value="some-token">'
+                       '<input type="checkbox" name="customContinue" value="true">'
+                       '</form></body></html>')
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body=custom_page, content_type="text/html")
+        responses.add(
+            responses.POST,
+            "https://www.amazon.com/checkpoint/validate",
+            body="cleared",
+            content_type="text/html",
+            match=[
+                responses.matchers.urlencoded_params_matcher(
+                    {"customToken": "some-token", "customContinue": "true"}
+                )
+            ],
+        )
+        responses.add(responses.GET, self.url, body="<html>21 orders</html>", content_type="text/html")
+
+        # WHEN
+        result = session.get(self.url)
+
+        # THEN
+        self.assertIn("21 orders", result.response.text)
+        self.assertEqual([responses.GET, responses.GET, responses.POST, responses.GET],
+                         [call.request.method for call in responses.calls])
+
+    @responses.activate
+    def test_checkpoint_is_only_retried_once(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body=self.checkpoint_page, content_type="text/html")
+        responses.add(responses.POST, "https://www.amazon.com/checkpoint/validate",
+                      body="cleared", content_type="text/html")
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body=self.checkpoint_page, content_type="text/html")
+
+        # WHEN
+        result = self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertIn("/checkpoint/", result.response.url)
+        self.assertEqual([responses.GET, responses.GET, responses.POST, responses.GET, responses.GET],
+                         [call.request.method for call in responses.calls])
+
+    @responses.activate
+    def test_checkpoint_without_form_is_returned(self):
+        # GIVEN
+        responses.add(responses.GET, self.url, status=302, headers={"Location": self.checkpoint})
+        responses.add(responses.GET, self.checkpoint, body="<html>no form</html>", content_type="text/html")
+
+        # WHEN
+        result = self.amazon_session.get(self.url)
+
+        # THEN
+        self.assertIn("/checkpoint/", result.response.url)
+        self.assertEqual([responses.GET, responses.GET], [call.request.method for call in responses.calls])

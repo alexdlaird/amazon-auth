@@ -4,7 +4,13 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/alexdlaird/amazon-auth/compare/1.1.4...HEAD)
+## [Unreleased](https://github.com/alexdlaird/amazon-auth/compare/1.1.5...HEAD)
+
+## [1.1.5](https://github.com/alexdlaird/amazon-auth/compare/1.1.4...1.1.5) - 2026-12-20
+
+### Fixed
+
+- Amazon's "I am human" checkpoint page is now passed automatically and the request repeated, rather than the checkpoint being returned in place of the page asked for.
 
 ## [1.1.4](https://github.com/alexdlaird/amazon-auth/compare/1.1.3...1.1.4) - 2026-12-15
 

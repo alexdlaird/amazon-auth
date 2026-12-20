@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><body><div id="a-page">
+<div id="tmms-challenge" lang="en-US" class="a-container a-padding-double-large" style="min-width:350px;padding:44px 0 !important">
+    <div class="a-row a-spacing-double-large" style="width:350px;margin:0 auto">
+        <div class="a-row a-spacing-medium a-text-center"><i class="a-icon a-logo" role="img" aria-label="Amazon"></i></div>
+        <div class="a-box a-alert a-alert-info a-spacing-base">
+    <div class="a-box-inner a-alert-container">
+        <i class="a-icon a-icon-alert" aria-hidden="true"></i>
+        <div class="a-alert-content">
+            <h4 role="heading" aria-level="1">Check the box to continue.</h4>
+        </div>
+    </div>
+</div>
+<div class="a-section">
+    <div class="a-box a-color-offset-background">
+        <div class="a-box-inner a-padding-extra-large">
+            <form method="POST" action="/checkpoint/validate" id="checkpointForm">
+                <input type="hidden" name="token" value="some-token">
+                <div class="a-row a-spacing-large">
+                    <label for="continueCheck" class="a-size-medium a-text-bold" style="display:flex;align-items:center;cursor:pointer">
+                        <input type="checkbox" id="continueCheck" name="continueCheck" value="true" style="width:22px;height:22px;margin:0 12px 0 0;flex:0 0 auto;cursor:pointer">
+                        <span>I am human</span>
+                    </label>
+                </div>
+                <div class="a-row">
+                    <span class="a-button a-button-primary a-span12" id="continueButton" aria-disabled="true" style="opacity:0.5;pointer-events:none">
+                        <span class="a-button-inner">
+                            <button type="submit" class="a-button-text" disabled>Continue shopping</button>
+                        </span>
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var checkbox = document.getElementById('continueCheck');
+        var button = document.getElementById('continueButton');
+        var submit = button.querySelector('button');
+        checkbox.addEventListener('change', function () {
+            submit.disabled = !checkbox.checked;
+            button.setAttribute('aria-disabled', String(!checkbox.checked));
+            button.style.opacity = checkbox.checked ? '1' : '0.5';
+            button.style.pointerEvents = checkbox.checked ? 'auto' : 'none';
+        });
+    });
+</script>
+        <div class="a-divider a-divider-section"><div class="a-divider-inner"></div></div>
+        <div class="a-text-center a-spacing-small a-size-mini">
+            <a href="/gp/help/customer/display.html/ref=footer_cou?ie=UTF8&amp;nodeId=508088">Conditions of Use</a>
+            <span class="a-letter-space"></span>
+            <span class="a-letter-space"></span>
+            <span class="a-letter-space"></span>
+            <span class="a-letter-space"></span>
+            <a href="/gp/help/customer/display.html/ref=footer_privacy?ie=UTF8&amp;nodeId=468496">Privacy Policy</a>
+        </div>
+        <div class="a-text-center a-size-mini a-color-base">
+            © 1996-2026, Amazon.com, Inc. or its affiliates
+        </div>
+    </div>
+</div>
+</div></body></html>
